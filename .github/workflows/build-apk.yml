@@ -1,0 +1,53 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar pasta android
+        run: flutter create . --org com.pedromrj --project-name estante --platforms android
+
+      - name: Permissões e minSdk
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.CAMERA' "$MANIFEST" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.CAMERA"\/>\n    <application/' "$MANIFEST"
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            [ -f "$f" ] && sed -i -E 's/minSdk( = |Version )flutter\.minSdkVersion/minSdk\1 24/' "$f"
+          done
+          sed -i 's/android:label="estante"/android:label="Estante"/' "$MANIFEST"
+          head -n 8 "$MANIFEST"
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/estante.apk
+
+      - name: Publicar na Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Estante (build ${{ github.run_number }})
+          body: APK para instalar no Android. Baixe o arquivo estante.apk abaixo.
+          files: build/app/outputs/flutter-apk/estante.apk
+          make_latest: true
