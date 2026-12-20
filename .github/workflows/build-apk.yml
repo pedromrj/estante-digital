@@ -86,7 +86,15 @@ jobs:
       - run: flutter pub get
 
       - name: Build
-        run: flutter build apk --release
+        run: |
+          set -o pipefail
+          if ! flutter build apk --release 2>&1 | tee build.log; then
+            # Resume o erro numa anotação, visível sem abrir o log completo.
+            msg=$(grep -iE "error|what went wrong|exception|failed|^> |^e: " build.log \
+              | tail -n 60 | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Build falhou::${msg}"
+            exit 1
+          fi
 
       - run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/estante.apk
 
