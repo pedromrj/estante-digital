@@ -8,11 +8,13 @@ class LibraryDb {
   LibraryDb._(this._db);
   final Database _db;
 
-  static Future<LibraryDb> open() async {
-    final dir = await getDatabasesPath();
+  /// [path] é usado nos testes (ex.: banco em memória).
+  static Future<LibraryDb> open({String? path}) async {
+    final dbPath = path ?? p.join(await getDatabasesPath(), 'estante.db');
     final db = await openDatabase(
-      p.join(dir, 'estante.db'),
+      dbPath,
       version: 1,
+      singleInstance: path == null,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
         await db.execute('''

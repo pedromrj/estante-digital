@@ -1,15 +1,61 @@
-name: Gerar APK
+name: Testes e APK
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  # Cobertura mínima (%) da lógica do app: modelos, banco, estado e busca de ISBN.
+  MIN_COVERAGE: "80"
+
 jobs:
+  test:
+    name: Testes e cobertura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: SQLite para os testes
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - run: flutter pub get
+
+      - name: Testes
+        run: flutter test --coverage
+
+      - name: Cobertura mínima
+        run: |
+          # Conta só a lógica (lib/ sem as telas, main, tema e backup,
+          # que dependem de câmera, arquivos e compartilhamento do celular).
+          awk -v min="$MIN_COVERAGE" '
+            /^SF:/ {
+              f = substr($0, 4)
+              keep = (f ~ /lib\//) && (f !~ /lib\/screens\//) && (f !~ /lib\/(main|theme|backup)\.dart$/)
+            }
+            /^LF:/ && keep { lf += substr($0, 4); printf "%s ", f }
+            /^LH:/ && keep { lh += substr($0, 4); printf "%d linhas cobertas\n", substr($0, 4) }
+            END {
+              if (lf == 0) { print "Nenhuma linha medida"; exit 1 }
+              pct = 100 * lh / lf
+              printf "\nCobertura: %.1f%% (%d de %d linhas). Mínimo: %s%%\n", pct, lh, lf, min
+              if (pct < min) { print "Cobertura abaixo do mínimo"; exit 1 }
+            }
+          ' coverage/lcov.info
+
   build:
+    name: Build do APK
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +85,8 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter build apk --release
+      - name: Build
+        run: flutter build apk --release
 
       - run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/estante.apk
 
