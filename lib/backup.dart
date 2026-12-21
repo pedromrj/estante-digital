@@ -17,10 +17,10 @@ class Backup {
     final file = File('${dir.path}/estante-backup-$date.json');
     await file.writeAsString(
         const JsonEncoder.withIndent('  ').convert(data));
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'application/json')],
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(file.path, mimeType: 'application/json')],
       subject: 'Backup da Estante',
-    );
+    ));
   }
 
   /// Retorna false se a pessoa cancelou a escolha do arquivo.
