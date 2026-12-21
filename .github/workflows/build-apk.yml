@@ -91,7 +91,7 @@ jobs:
           if ! flutter build apk --release 2>&1 | tee build.log; then
             # Resume o erro numa anotação, visível sem abrir o log completo.
             set +o pipefail
-            msg=$(tail -n 70 build.log | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g' || true)
+            msg=$(grep -v -iE "unzip|inflating|extracting|%" build.log | tail -n 70 | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g' || true)
             echo "::error title=Build falhou::${msg}"
             exit 1
           fi
