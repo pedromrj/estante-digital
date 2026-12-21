@@ -23,7 +23,11 @@ class IsbnLookup {
     final isbn = clean(rawIsbn);
     final fromBrasil = await _brasilApi(isbn);
     final d = fromBrasil ?? await _googleBooks(isbn);
-    d?.isbn = isbn;
+    if (d == null) return null;
+    d.isbn = isbn;
+    // Sem capa nas APIs: tenta a Open Library (404 vira capa de cor no app).
+    d.coverUrl ??=
+        'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
     return d;
   }
 
@@ -39,6 +43,7 @@ class IsbnLookup {
         subtitle: j['subtitle'] as String?,
         authors: (j['authors'] as List?)?.cast<String>(),
         publisher: j['publisher'] as String?,
+        cover: j['cover_url'] as String?,
       );
     } catch (_) {
       return null;
@@ -62,6 +67,8 @@ class IsbnLookup {
         subtitle: info['subtitle'] as String?,
         authors: (info['authors'] as List?)?.cast<String>(),
         publisher: info['publisher'] as String?,
+        cover: ((info['imageLinks'] as Map?)?['thumbnail'] as String?)
+            ?.replaceFirst('http://', 'https://'),
       );
     } catch (_) {
       return null;
@@ -81,6 +88,7 @@ class IsbnLookup {
     String? subtitle,
     List<String>? authors,
     String? publisher,
+    String? cover,
   }) {
     if (title == null || title.trim().isEmpty) return null;
     var full = title.trim();
@@ -113,6 +121,7 @@ class IsbnLookup {
       author: (authors ?? []).join(', '),
       from: vol,
       to: vol,
+      coverUrl: cover,
     );
   }
 }

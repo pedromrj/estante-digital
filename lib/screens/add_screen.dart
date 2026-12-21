@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../catalog.dart';
 import '../isbn_lookup.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'draft_sheet.dart';
 import 'series_screen.dart';
 
@@ -24,7 +28,13 @@ class _AddScreenState extends State<AddScreen> {
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
   final _lookup = IsbnLookup();
+  final _anilist = AniList();
   final _search = TextEditingController();
+
+  Timer? _debounce;
+  bool _searching = false;
+  List<CatalogSeries> _suggestions = const [];
+  int _searchSeq = 0;
 
   bool _busy = false;
   bool _continuous = false;
@@ -33,6 +43,7 @@ class _AddScreenState extends State<AddScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _scanner.dispose();
     _search.dispose();
     super.dispose();
@@ -64,6 +75,16 @@ class _AddScreenState extends State<AddScreen> {
         return;
       }
       final found = await _lookup.lookup(isbn);
+      if (found != null && found.kind == ItemKind.manga) {
+        // Completa com o catálogo: total de volumes e capa da série.
+        final match =
+            AniList.bestMatch(found.title, await _anilist.search(found.title));
+        if (match != null) {
+          found.total ??= match.volumes;
+          found.seriesCover ??= match.coverUrl;
+          found.anilistId ??= match.anilistId;
+        }
+      }
       if (!mounted) return;
       if (found == null) {
         _toast('Não encontrei esse ISBN. Preencha os dados.');
@@ -95,6 +116,44 @@ class _AddScreenState extends State<AddScreen> {
     } else {
       navigator.pop();
     }
+  }
+
+  void _onQueryChanged(String text) {
+    setState(() {});
+    _debounce?.cancel();
+    final q = text.trim();
+    if (q.length < 2 || IsbnLookup.looksLikeIsbn(q)) {
+      setState(() {
+        _suggestions = const [];
+        _searching = false;
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final seq = ++_searchSeq;
+      setState(() => _searching = true);
+      final results = await _anilist.search(q);
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        _suggestions = results;
+        _searching = false;
+      });
+    });
+  }
+
+  Future<void> _pickSuggestion(CatalogSeries s) async {
+    final navigator = Navigator.of(context);
+    final id = await widget.store.saveDraft(Draft(
+      title: s.title,
+      total: s.volumes,
+      seriesCover: s.coverUrl,
+      anilistId: s.anilistId,
+    ));
+    if (!mounted) return;
+    _toast('Toque nos volumes que você tem');
+    navigator.pushReplacement(MaterialPageRoute(
+      builder: (_) => SeriesScreen(store: widget.store, itemId: id),
+    ));
   }
 
   Future<void> _submitSearch(String text) async {
@@ -179,7 +238,7 @@ class _AddScreenState extends State<AddScreen> {
           TextField(
             controller: _search,
             textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() {}),
+            onChanged: _onQueryChanged,
             onSubmitted: _submitSearch,
             decoration: const InputDecoration(
               hintText: 'Ou digite o título ou ISBN',
@@ -209,6 +268,45 @@ class _AddScreenState extends State<AddScreen> {
                       )
                   : null,
             ),
+          if (_searching)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          if (_suggestions.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.only(top: 16, bottom: 4),
+              child: Text('SUGESTÕES', style: sectionLabel),
+            ),
+            for (final s in _suggestions)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: SizedBox(
+                  width: 40,
+                  height: 60,
+                  child: NetCover(
+                    url: s.coverUrl,
+                    radius: 4,
+                    fallback: Container(
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+                title: Text(s.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  [if (s.altTitle != null) s.altTitle!, s.summary]
+                      .where((t) => t.isNotEmpty)
+                      .join('\n'),
+                  style: const TextStyle(color: muted),
+                ),
+                isThreeLine: s.altTitle != null,
+                onTap: () => _pickSuggestion(s),
+              ),
+          ],
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: () => _openDraft(Draft(title: _search.text.trim())),

@@ -40,7 +40,7 @@ jobs:
           awk -v min="$MIN_COVERAGE" '
             /^SF:/ {
               f = substr($0, 4)
-              keep = (f ~ /lib\//) && (f !~ /lib\/screens\//) && (f !~ /lib\/(main|theme|backup)\.dart$/)
+              keep = (f ~ /lib\//) && (f !~ /lib\/screens\//) && (f !~ /lib\/(main|theme|backup|widgets)\.dart$/)
             }
             /^LF:/ && keep { lf += substr($0, 4); printf "%s ", f }
             /^LH:/ && keep { lh += substr($0, 4); printf "%d linhas cobertas\n", substr($0, 4) }

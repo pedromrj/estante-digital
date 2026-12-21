@@ -4,6 +4,7 @@ import '../backup.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'add_screen.dart';
 import 'series_screen.dart';
 
@@ -151,7 +152,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                         crossAxisCount: 3,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 16,
-                        childAspectRatio: 0.52,
+                        childAspectRatio: 0.47,
                       ),
                       itemCount: mangas.length,
                       itemBuilder: (_, i) => _SeriesTile(
@@ -196,37 +197,6 @@ class _Section extends StatelessWidget {
       );
 }
 
-class Cover extends StatelessWidget {
-  const Cover({super.key, required this.item, this.small = false});
-  final Item item;
-  final bool small;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Color(item.color),
-        borderRadius: BorderRadius.circular(small ? 4 : 8),
-      ),
-      padding: EdgeInsets.all(small ? 0 : 10),
-      alignment: Alignment.bottomLeft,
-      child: small
-          ? null
-          : Text(
-              item.title,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                height: 1.15,
-              ),
-            ),
-    );
-  }
-}
-
 class _SeriesTile extends StatelessWidget {
   const _SeriesTile({required this.item, required this.onTap});
   final Item item;
@@ -253,8 +223,12 @@ class _SeriesTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AspectRatio(aspectRatio: 2 / 3, child: Cover(item: item)),
+            AspectRatio(aspectRatio: 2 / 3, child: ItemCover(item: item)),
             const SizedBox(height: 6),
+            Text(item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13)),
             Text(count,
                 style:
                     const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -277,7 +251,7 @@ class _BookRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: SizedBox(width: 32, height: 44, child: Cover(item: item, small: true)),
+      leading: SizedBox(width: 32, height: 44, child: ItemCover(item: item, small: true)),
       title: Text(item.title,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
       subtitle: Text(

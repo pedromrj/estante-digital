@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'catalog.dart';
 import 'db.dart';
 import 'models.dart';
 
@@ -37,18 +38,20 @@ class LibraryStore extends ChangeNotifier {
     return null;
   }
 
-  Item? _findSeries(String title, String publisher) {
-    final t = _norm(title);
-    final pub = _norm(publisher);
+  Item? _findSeries(String title, String publisher, int? anilistId) {
+    final pub = normalizeTitle(publisher);
     for (final i in _items) {
-      if (i.kind != ItemKind.manga || _norm(i.title) != t) continue;
-      if (pub.isEmpty || _norm(i.publisher ?? '').isEmpty) return i;
-      if (_norm(i.publisher!) == pub) return i;
+      if (i.kind != ItemKind.manga) continue;
+      if (anilistId != null && i.anilistId == anilistId) return i;
+      if (!sameSeriesTitle(i.title, title)) continue;
+      if (pub.isEmpty || normalizeTitle(i.publisher ?? '').isEmpty) return i;
+      if (normalizeTitle(i.publisher!) == pub) return i;
     }
     return null;
   }
 
-  /// Salva o que veio do formulário. Retorna o id do item.
+  /// Salva o que veio do formulário, do scanner ou do catálogo.
+  /// Retorna o id do item.
   Future<int> saveDraft(Draft d) async {
     final title = d.title.trim();
     final publisher = d.publisher.trim();
@@ -60,12 +63,13 @@ class LibraryStore extends ChangeNotifier {
         publisher: publisher.isEmpty ? null : publisher,
         isbn: d.isbn,
         color: colorFor(title),
+        cover: d.coverUrl,
       );
       await load();
       return id;
     }
 
-    var series = _findSeries(title, publisher);
+    final series = _findSeries(title, publisher, d.anilistId);
     final int id;
     if (series == null) {
       id = await _db.insertItem(
@@ -74,26 +78,53 @@ class LibraryStore extends ChangeNotifier {
         publisher: publisher.isEmpty ? null : publisher,
         total: d.total,
         color: colorFor(title),
+        cover: d.seriesCover,
+        anilistId: d.anilistId,
       );
     } else {
       id = series.id;
-      if (d.total != null && d.total != series.total) {
-        await _db.updateTotal(id, d.total);
-      }
+      final updates = <String, Object?>{
+        if (d.total != null && d.total != series.total) 'total': d.total,
+        if (series.cover == null && d.seriesCover != null)
+          'cover': d.seriesCover,
+        if (series.anilistId == null && d.anilistId != null)
+          'anilist_id': d.anilistId,
+        if (series.publisher == null && publisher.isNotEmpty)
+          'publisher': publisher,
+      };
+      if (updates.isNotEmpty) await _db.updateItem(id, updates);
     }
 
     final from = d.from;
     final to = d.to ?? d.from;
     if (from != null && to != null) {
       if (from == to) {
-        await _db.setVolume(id, from, true, isbn: d.isbn);
+        await _db.setVolume(id, from, true, isbn: d.isbn, cover: d.coverUrl);
       } else {
-        await _db.setRange(id, from < to ? from : to, from < to ? to : from,
-            true);
+        await _db.setRange(
+            id, from < to ? from : to, from < to ? to : from, true);
       }
     }
     await load();
     return id;
+  }
+
+  /// Busca no MangaDex as capas dos volumes de uma série (uma vez só,
+  /// ou de novo com [force]). Erros de rede não marcam como buscado.
+  Future<void> ensureVolumeCovers(int itemId, MangaDex mangadex,
+      {bool force = false}) async {
+    final item = byId(itemId);
+    if (item == null || item.kind != ItemKind.manga) return;
+    if (item.coversFetched && !force) return;
+    try {
+      final mdId = item.mangadexId ?? await mangadex.findId(item.title);
+      final covers =
+          mdId == null ? <int, String>{} : await mangadex.volumeCovers(mdId);
+      await _db.saveCatalogCovers(itemId, mdId, covers);
+      await load();
+    } on CatalogException {
+      // Sem internet ou API fora do ar: tenta de novo na próxima vez.
+    }
   }
 
   Future<void> toggleVolume(int itemId, int number) async {
@@ -120,7 +151,7 @@ class LibraryStore extends ChangeNotifier {
 
   Future<Map<String, dynamic>> exportData() async => {
         'app': 'estante',
-        'format': 1,
+        'format': LibraryDb.version,
         'exported_at': DateTime.now().toIso8601String(),
         ...await _db.dump(),
       };
@@ -134,9 +165,6 @@ class LibraryStore extends ChangeNotifier {
     await _db.restore(data);
     await load();
   }
-
-  static String _norm(String s) =>
-      s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9à-ú]+'), ' ').trim();
 
   static const _palette = [
     0xFF3A4A7A, 0xFFA23B2E, 0xFF3D3B36, 0xFF5A2E3A, 0xFF1F6B5C,

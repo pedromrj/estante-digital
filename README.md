@@ -11,6 +11,10 @@ App em Flutter para controlar os mangás e livros físicos que você tem, inclui
   - Modo "escanear vários seguidos", pra quando chega uma pilha de compras.
   - Busca por título ou ISBN digitado.
   - Cadastro manual, com intervalo de volumes (ex.: do 1 ao 20) pra montar a estante inicial rápido.
+- **Catálogo e capas:**
+  - Ao digitar o nome, sugestões da AniList com capa e total de volumes (ex.: Jujutsu Kaisen · 30 volumes).
+  - Capas de cada volume pelo MangaDex: prefere a edição brasileira, depois a japonesa.
+  - Volume escaneado usa a capa do ISBN (BrasilAPI, Google Books ou Open Library), que vence a do catálogo.
 - **Dados locais:** SQLite no aparelho, funciona offline.
 - **Backup:** menu ⋯ na estante → *Exportar backup* gera um `.json` e abre o compartilhar do sistema (salve no Drive, iCloud etc.). *Importar backup* restaura a partir desse arquivo.
 
@@ -55,7 +59,9 @@ lib/
   models.dart          Item (mangá ou livro), Draft, formatRanges
   db.dart              SQLite (tabelas items e volumes)
   store.dart           estado da estante (ChangeNotifier)
-  isbn_lookup.dart     BrasilAPI → Google Books
+  isbn_lookup.dart     BrasilAPI → Google Books (+ capa)
+  catalog.dart         AniList (busca/total) e MangaDex (capas por volume)
+  widgets.dart         capas com cache
   backup.dart          exportar/importar .json
   screens/
     shelf_screen.dart   estante
@@ -68,4 +74,3 @@ lib/
 
 - Sincronização na nuvem com login (ex.: Supabase), usando o mesmo formato do backup.
 - Base própria de edições brasileiras (Panini, JBC, NewPOP) com total de volumes.
-- Capas reais via ISBN.

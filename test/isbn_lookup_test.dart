@@ -48,6 +48,7 @@ void main() {
         'title': 'Jujutsu Kaisen Vol. 15',
         'authors': ['Gege Akutami'],
         'publisher': 'Panini',
+        'cover_url': 'https://exemplo.com/jjk15.jpg',
       }).lookup('978-65-5512-345-6');
       expect(d, isNotNull);
       expect(d!.kind, ItemKind.manga);
@@ -57,6 +58,7 @@ void main() {
       expect(d.publisher, 'Panini');
       expect(d.author, 'Gege Akutami');
       expect(d.isbn, '9786555123456');
+      expect(d.coverUrl, 'https://exemplo.com/jjk15.jpg');
     });
 
     test('número no fim do título: "Berserk - 20"', () async {
@@ -94,6 +96,7 @@ void main() {
             'volumeInfo': {
               'title': 'Chainsaw Man, Vol. 9',
               'publisher': 'Panini',
+              'imageLinks': {'thumbnail': 'http://books.google.com/x.jpg'},
             }
           }
         ]
@@ -101,6 +104,13 @@ void main() {
       expect(d!.title, 'Chainsaw Man');
       expect(d.from, 9);
       expect(d.publisher, 'Panini');
+      expect(d.coverUrl, 'https://books.google.com/x.jpg');
+    });
+
+    test('sem capa nas APIs usa a Open Library', () async {
+      final d = await fake(brasil: {'title': 'Berserk - 1'}).lookup('9786555123456');
+      expect(d!.coverUrl,
+          'https://covers.openlibrary.org/b/isbn/9786555123456-M.jpg?default=false');
     });
 
     test('Google Books sem itens retorna null', () async {

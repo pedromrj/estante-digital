@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../catalog.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Uma série: os volumes em quadradinhos. Toque marca/desmarca.
 class SeriesScreen extends StatefulWidget {
@@ -16,6 +18,14 @@ class SeriesScreen extends StatefulWidget {
 
 class _SeriesScreenState extends State<SeriesScreen> {
   bool _onlyMissing = false;
+  final _mangadex = MangaDex();
+
+  @override
+  void initState() {
+    super.initState();
+    // Busca as capas dos volumes em segundo plano (só na primeira vez).
+    widget.store.ensureVolumeCovers(widget.itemId, _mangadex);
+  }
 
   Future<void> _markRange(Item item) async {
     final fromCtl = TextEditingController(text: '1');
@@ -144,6 +154,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
           for (var n = 1; n <= size; n++)
             if (!_onlyMissing || !item.has(n)) n,
         ];
+        final covers = item.hasVolumeCovers;
         final progress = size == 0 ? 0.0 : item.ownedCount / size;
         final line1 = [
           if (item.publisher?.isNotEmpty ?? false) item.publisher!,
@@ -160,6 +171,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                 onSelected: (v) {
                   if (v == 'range') _markRange(item);
                   if (v == 'total') _editTotal(item);
+                  if (v == 'covers') {
+                    widget.store
+                        .ensureVolumeCovers(item.id, _mangadex, force: true);
+                  }
                   if (v == 'delete') _delete(item);
                 },
                 itemBuilder: (_) => const [
@@ -167,6 +182,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                       value: 'range', child: Text('Marcar vários volumes')),
                   PopupMenuItem(
                       value: 'total', child: Text('Total de volumes')),
+                  PopupMenuItem(
+                      value: 'covers', child: Text('Atualizar capas')),
                   PopupMenuItem(value: 'delete', child: Text('Remover série')),
                 ],
               ),
@@ -175,13 +192,32 @@ class _SeriesScreenState extends State<SeriesScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
             children: [
-              Text(item.title,
-                  style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5)),
-              const SizedBox(height: 4),
-              Text(line1, style: const TextStyle(fontSize: 14, color: muted)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (item.displayCover != null) ...[
+                    SizedBox(
+                        width: 64, height: 96, child: ItemCover(item: item)),
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.title,
+                            style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.5)),
+                        const SizedBox(height: 4),
+                        Text(line1,
+                            style:
+                                const TextStyle(fontSize: 14, color: muted)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(3),
@@ -236,9 +272,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
               ),
               const SizedBox(height: 16),
               GridView.count(
-                crossAxisCount: 6,
-                mainAxisSpacing: 8,
+                crossAxisCount: covers ? 4 : 6,
+                mainAxisSpacing: covers ? 12 : 8,
                 crossAxisSpacing: 8,
+                childAspectRatio: covers ? 2 / 3 : 1,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
@@ -246,6 +283,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                     _VolumeBox(
                       number: n,
                       owned: item.has(n),
+                      cover: covers ? item.coverFor(n) : null,
+                      showCovers: covers,
                       onTap: () => widget.store.toggleVolume(item.id, n),
                     ),
                   if (!_onlyMissing && item.total == null)
@@ -297,39 +336,106 @@ class _Pill extends StatelessWidget {
 }
 
 class _VolumeBox extends StatelessWidget {
-  const _VolumeBox(
-      {required this.number, required this.owned, required this.onTap});
+  const _VolumeBox({
+    required this.number,
+    required this.owned,
+    required this.onTap,
+    this.cover,
+    this.showCovers = false,
+  });
   final int number;
   final bool owned;
   final VoidCallback onTap;
+  final String? cover;
+  final bool showCovers;
 
   @override
   Widget build(BuildContext context) {
+    final numbered = Material(
+      color: owned ? ink : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: owned ? ink : outline, width: 1.5),
+      ),
+      child: Center(
+        child: Text(
+          '$number',
+          style: TextStyle(
+            fontSize: showCovers ? 18 : 15,
+            fontWeight: FontWeight.w600,
+            color: owned ? Colors.white : muted,
+          ),
+        ),
+      ),
+    );
+
+    Widget child = numbered;
+    if (showCovers) {
+      Widget image = NetCover(url: cover, fallback: numbered, radius: 8);
+      if (!owned && cover != null) {
+        // Volume que falta: capa apagada.
+        image = Opacity(
+          opacity: 0.35,
+          child: ColorFiltered(
+            colorFilter: const ColorFilter.matrix(<double>[
+              0.2126, 0.7152, 0.0722, 0, 0,
+              0.2126, 0.7152, 0.0722, 0, 0,
+              0.2126, 0.7152, 0.0722, 0, 0,
+              0, 0, 0, 1, 0,
+            ]),
+            child: image,
+          ),
+        );
+      }
+      child = Stack(
+        fit: StackFit.expand,
+        children: [
+          image,
+          if (cover != null)
+            Positioned(
+              left: 4,
+              bottom: 4,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: owned ? ink : Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: owned ? ink : outline),
+                ),
+                child: Text(
+                  '$number',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: owned ? Colors.white : ink,
+                  ),
+                ),
+              ),
+            ),
+          if (owned && cover != null)
+            const Positioned(
+              right: 4,
+              top: 4,
+              child: CircleAvatar(
+                radius: 10,
+                backgroundColor: ok,
+                child: Icon(Icons.check, size: 14, color: Colors.white),
+              ),
+            ),
+        ],
+      );
+    }
+
     return Semantics(
       button: true,
       toggled: owned,
       label: owned ? 'Tenho o volume $number' : 'Falta o volume $number',
       excludeSemantics: true,
-      child: Material(
-        color: owned ? ink : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: owned ? ink : outline, width: 1.5),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Center(
-            child: Text(
-              '$number',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: owned ? Colors.white : muted,
-              ),
-            ),
-          ),
-        ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: child,
       ),
     );
   }

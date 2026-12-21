@@ -65,4 +65,43 @@ void main() {
     expect(d.from, isNull);
     expect(d.isbn, isNull);
   });
+
+  group('capas', () {
+    test('coverFor prefere a do ISBN', () {
+      final i = Item(
+        id: 1,
+        kind: ItemKind.manga,
+        title: 'X',
+        color: 0,
+        ownedCovers: {2: 'br2'},
+        catalogCovers: {1: 'ja1', 2: 'ja2'},
+      );
+      expect(i.coverFor(1), 'ja1');
+      expect(i.coverFor(2), 'br2');
+      expect(i.coverFor(3), isNull);
+      expect(i.displayCover, 'ja1');
+      expect(i.hasVolumeCovers, isTrue);
+    });
+
+    test('sem capas', () {
+      final i = manga();
+      expect(i.displayCover, isNull);
+      expect(i.hasVolumeCovers, isFalse);
+    });
+  });
+
+  group('títulos', () {
+    test('normalizeTitle', () {
+      expect(normalizeTitle('  Jujutsu Kaisen!! '), 'jujutsu kaisen');
+    });
+
+    test('sameSeriesTitle', () {
+      expect(sameSeriesTitle('Jujutsu Kaisen',
+          'Jujutsu Kaisen - Batalha de Feiticeiros'), isTrue);
+      expect(sameSeriesTitle('BERSERK', 'berserk'), isTrue);
+      expect(sameSeriesTitle('One', 'One Piece'), isFalse); // curto demais
+      expect(sameSeriesTitle('Naruto', 'Narutoo'), isFalse);
+      expect(sameSeriesTitle('', 'x'), isFalse);
+    });
+  });
 }

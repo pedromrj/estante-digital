@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Formulário de confirmação: mostra o que o scanner achou (ou campos
 /// vazios no cadastro manual) e devolve o Draft editado, ou null.
@@ -39,6 +40,7 @@ class _DraftSheetState extends State<_DraftSheet> {
   late final _total =
       TextEditingController(text: widget.draft.total?.toString() ?? '');
 
+
   @override
   void dispose() {
     for (final c in [_title, _publisher, _author, _from, _to, _total]) {
@@ -46,6 +48,9 @@ class _DraftSheetState extends State<_DraftSheet> {
     }
     super.dispose();
   }
+
+  bool get _isManga => _kind == ItemKind.manga;
+  String? get _preview => widget.draft.coverUrl ?? widget.draft.seriesCover;
 
   bool get _valid {
     if (_title.text.trim().isEmpty) return false;
@@ -73,8 +78,12 @@ class _DraftSheetState extends State<_DraftSheet> {
         total: _kind == ItemKind.manga && total != null && total > 0
             ? total
             : null,
-        // O ISBN só vale para um volume único ou um livro.
+        // O ISBN e a capa só valem para um volume único ou um livro.
         isbn: (_kind == ItemKind.book || from == to) ? widget.draft.isbn : null,
+        coverUrl:
+            (_kind == ItemKind.book || from == to) ? widget.draft.coverUrl : null,
+        seriesCover: widget.draft.seriesCover,
+        anilistId: widget.draft.anilistId,
       ),
     );
   }
@@ -116,6 +125,33 @@ class _DraftSheetState extends State<_DraftSheet> {
             if (widget.draft.isbn != null)
               Text('ISBN ${widget.draft.isbn}',
                   style: const TextStyle(fontSize: 13, color: muted)),
+            if (_preview != null) ...[
+              const SizedBox(height: 12),
+              Center(
+                child: SizedBox(
+                  width: 90,
+                  height: 135,
+                  child: NetCover(
+                    url: _preview,
+                    fallback: Container(
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (_isManga && widget.draft.total != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'A série tem ${widget.draft.total} volumes',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, color: muted),
+                ),
+              ),
             const SizedBox(height: 12),
             SegmentedButton<ItemKind>(
               segments: const [
